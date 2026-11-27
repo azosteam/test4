@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Специальное предложение</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#14213d;background:#eef5ff}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh}button,input{font:inherit}button{cursor:pointer}
+    .screen{min-height:100vh;padding:clamp(24px,6vw,70px) 18px}.wrap{max-width:920px;margin:auto}
+    .hero{display:grid;grid-template-columns:1.05fr .95fr;gap:32px;align-items:center}.hero h1{font-size:clamp(38px,7vw,72px);line-height:1.02;margin:0 0 18px}.hero p{font-size:20px;line-height:1.5}
+    .card{background:#fff;border-radius:22px;padding:28px;box-shadow:0 20px 60px #1c376b22}.card h2{margin-top:0}form{display:grid;gap:12px}input{width:100%;padding:15px;border:1px solid #d8e0ec;border-radius:10px}button.primary{padding:15px 20px;border:0;border-radius:10px;background:#1769e8;color:#fff;font-weight:800}
+    .center{text-align:center}.boxes{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin:36px 0}.box{width:210px;height:170px;border:0;border-radius:18px;background:linear-gradient(#b87835 0 30%,#81471d 31%);color:#fff;font-weight:800;font-size:20px}.box:before{content:'📦';display:block;font-size:58px}.box.open{background:#ffd258;color:#402b04}.box.open:before{content:'🎁'}.box .discount{display:none}.box.open .discount{display:block;font-size:25px}.box.open .label{display:none}
+    .hidden{display:none}.thankyou{display:grid;place-items:center}.wheel-screen{background:radial-gradient(circle at 50% 0,#3b2a88,#120d32 70%);color:#fff;overflow:hidden}.wheel{width:min(82vw,520px);height:min(82vw,520px);margin:28px auto;border-radius:50%;border:18px solid #ff7c1a;background:conic-gradient(#fff0de 0 18deg,#bc52b5 18deg 36deg,#ffd125 36deg 54deg,#53bd57 54deg 72deg,#ff6844 72deg 90deg,#fff0de 90deg 108deg,#bc52b5 108deg 126deg,#ffd125 126deg 144deg,#53bd57 144deg 162deg,#ff6844 162deg 180deg,#fff0de 180deg 198deg,#bc52b5 198deg 216deg,#ffd125 216deg 234deg,#53bd57 234deg 252deg,#ff6844 252deg 270deg,#fff0de 270deg 288deg,#bc52b5 288deg 306deg,#ffd125 306deg 324deg,#53bd57 324deg 342deg,#ff6844 342deg 360deg);transition:transform 6s cubic-bezier(.12,.72,.12,1);box-shadow:0 20px 50px #0008}.wheel.spin{transform:rotate(2160deg)}
+    .wheel-screen .primary{background:#ffd856;color:#5d2400;border-radius:999px}.result{min-height:32px;margin:14px;font-weight:800;color:#ffe36c}.note{margin-top:22px;color:#748197;font-size:13px}
+    @media(max-width:700px){.hero{grid-template-columns:1fr}.card{padding:22px}}
+  </style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  // Замените на адрес опубликованного Cloudflare Worker.
+  const WORKER_API = 'https://cpa-funnel-api.033-azosteam.workers.dev';
+  const OFFER_ID = new URLSearchParams(location.search).get('offer_id') || 'test_offer1';
+  const app = document.querySelector('#app');
+  const state = { source: 'landing', email: '' };
+
+  function form(source) {
+    return `<form data-source="${source}">
+      <input name="name" placeholder="Ваше имя" autocomplete="name" required>
+      <input name="phone" placeholder="Ваш телефон" autocomplete="tel" required>
+      <input name="email" type="email" placeholder="Email (необязательно)" autocomplete="email">
+      <button class="primary">Получить предложение</button>
+      <small class="form-error" aria-live="polite"></small>
+    </form>`;
+  }
+
+  function renderLanding() {
+    state.source = 'landing';
+    app.innerHTML = `<section class="screen"><div class="wrap hero">
+      <div><h1>Получите специальную скидку</h1><p>Оставьте заявку и получите персональное предложение.</p></div>
+      <div class="card"><h2>Форма заказа</h2>${form('landing')}</div>
+    </div></section>`;
+    bindForms();
+  }
+
+  function renderChest() {
+    state.source = 'chest';
+    app.innerHTML = `<section class="screen"><div class="wrap center"><h1>Выберите один сундук</h1><p>Откройте сундук и узнайте размер бонуса.</p>
+      <div class="boxes">${[0,1,2].map(() => '<button class="box"><span class="label">Открыть</span><span class="discount">Скидка 50%</span></button>').join('')}</div>
+      <div class="card hidden" id="order"><h2>Оформить заказ</h2>${form('chest')}</div>
+    </div></section>`;
+    let opened = false;
+    document.querySelectorAll('.box').forEach((box, index, all) => box.onclick = () => {
+      if (opened) return; opened = true; box.classList.add('open');
+      all.forEach((other, i) => { if (i !== index) { other.classList.add('open'); other.querySelector('.discount').textContent = i % 2 ? 'Скидка 15%' : 'Скидка 0%'; } });
+      document.querySelector('#order').classList.remove('hidden');
+    });
+    bindForms();
+  }
+
+  function renderThanks() {
+    app.innerHTML = `<section class="screen thankyou"><div class="card center"><h1>Спасибо за заявку!</h1><p>Оставьте email, чтобы получить информацию о бонусе.</p>${form('email')}<button class="primary" id="skip">Пропустить</button></div></section>`;
+    const f = document.querySelector('form');
+    f.onsubmit = event => { event.preventDefault(); state.email = f.email.value; renderWheel(); };
+    document.querySelector('#skip').onclick = renderWheel;
+  }
+
+  function renderWheel() {
+    app.innerHTML = `<section class="screen wheel-screen"><div class="wrap center"><h1>Колесо удачи</h1><p>Крутите колесо и получите бонус.</p><div class="wheel" id="wheel"></div><button class="primary" id="spin">Крутить колесо</button><div class="result" id="result"></div></div></section>`;
+    document.querySelector('#spin').onclick = () => {
+      const wheel = document.querySelector('#wheel'), result = document.querySelector('#result'), button = document.querySelector('#spin');
+      button.disabled = true; wheel.classList.add('spin'); result.textContent = 'Колесо крутится…';
+      setTimeout(() => { result.textContent = 'Поздравляем! Вы выиграли бонус.'; button.textContent = 'Перейти к предложению'; button.disabled = false; button.onclick = () => location.href = 'https://www.amazon.com/'; }, 6200);
+    };
+  }
+
+  async function bindForms() {
+    document.querySelectorAll('form[data-source]').forEach(formEl => formEl.onsubmit = async event => {
+      event.preventDefault(); const error = formEl.querySelector('.form-error'); const button = formEl.querySelector('button'); button.disabled = true; error.textContent = '';
+      const data = Object.fromEntries(new FormData(formEl).entries());
+      try {
+        const response = await fetch(`${WORKER_API}/api/lead`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ...data, offer_id: OFFER_ID, source: formEl.dataset.source, geo: document.documentElement.lang }) });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) throw new Error(result.error || 'Не удалось отправить заявку');
+        state.email = data.email || ''; renderThanks();
+      } catch (e) { error.textContent = e.message; button.disabled = false; }
+    });
+  }
+
+  function route() {
+    const screen = new URLSearchParams(location.search).get('screen') || 'landing';
+    if (screen === 'chest') renderChest(); else if (screen === 'thanks') renderThanks(); else if (screen === 'wheel') renderWheel(); else renderLanding();
+  }
+  route();
+</script>
+</body>
+</html>
